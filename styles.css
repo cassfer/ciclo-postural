@@ -761,10 +761,36 @@ body[data-phase="STRETCH_WATER"] .posture-icon-wrap {
 
 .modal-blocking {
   z-index: 200;
-  background: rgba(8, 4, 7, 0.92);
+  background: rgba(8, 4, 7, 0.88);
+  overflow: hidden;
+}
+
+.alarm-screen-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+/* Full-screen rhythmic burgundy flash + bold edge strobe when alarm is active */
+body[data-status="AWAITING_CONFIRMATION"][data-visual-alert="on"] .modal-blocking {
+  animation: backdropAlertFlash 1.35s ease-in-out infinite;
+}
+
+body[data-status="AWAITING_CONFIRMATION"][data-visual-alert="on"] .alarm-screen-flash {
+  opacity: 1;
+  animation: screenFrameStrobe 1.35s ease-in-out infinite;
+}
+
+/* Rhythmic screen + background shake synchronized with the 1.35s alarm motif */
+body[data-status="AWAITING_CONFIRMATION"][data-visual-alert="on"] .app-shell {
+  animation: screenShakeRhythm 1.35s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
 }
 
 .modal-card {
+  position: relative;
+  z-index: 2;
   width: min(100%, 480px);
   max-height: 92dvh;
   overflow-y: auto;
@@ -787,16 +813,119 @@ body[data-phase="STRETCH_WATER"] .posture-icon-wrap {
 }
 
 .modal-alarm-card {
-  border-color: rgba(196, 30, 74, 0.65);
-  animation: alarmPulse 1.4s ease-in-out infinite;
+  border: 2px solid rgba(217, 30, 78, 0.85);
+  animation: alarmPulse 1.35s ease-in-out infinite;
+}
+
+body[data-status="AWAITING_CONFIRMATION"][data-visual-alert="on"] .modal-alarm-card {
+  animation:
+    alarmCardShake 1.35s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite,
+    alarmPulse 1.35s ease-in-out infinite;
+}
+
+body[data-status="AWAITING_CONFIRMATION"][data-visual-alert="on"] .btn-modal-confirm {
+  animation: confirmBtnBeacon 1.35s ease-in-out infinite;
+}
+
+@keyframes backdropAlertFlash {
+  0%, 100% {
+    background-color: rgba(12, 4, 8, 0.88);
+  }
+  16% {
+    background-color: rgba(138, 6, 40, 0.78);
+  }
+  34% {
+    background-color: rgba(18, 5, 11, 0.88);
+  }
+  50% {
+    background-color: rgba(164, 12, 50, 0.84);
+  }
+  72% {
+    background-color: rgba(12, 4, 8, 0.90);
+  }
+}
+
+@keyframes screenFrameStrobe {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 4px rgba(196, 30, 74, 0.45),
+      inset 0 0 40px rgba(128, 0, 32, 0.35);
+  }
+  18%, 50% {
+    box-shadow:
+      inset 0 0 0 14px rgba(255, 62, 110, 0.96),
+      inset 0 0 120px rgba(217, 24, 72, 0.92);
+  }
+  35%, 74% {
+    box-shadow:
+      inset 0 0 0 5px rgba(158, 14, 50, 0.55),
+      inset 0 0 48px rgba(128, 0, 32, 0.40);
+  }
+}
+
+/* Shakes briskly during the sound burst (0%–38%) and pauses briefly so OK is easy to tap */
+@keyframes alarmCardShake {
+  0%, 42%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  5% {
+    transform: translate3d(-11px, -3px, 0) rotate(-1.3deg);
+  }
+  10% {
+    transform: translate3d(11px, 2px, 0) rotate(1.3deg);
+  }
+  16% {
+    transform: translate3d(-9px, 3px, 0) rotate(-1deg);
+  }
+  22% {
+    transform: translate3d(9px, -2px, 0) rotate(1deg);
+  }
+  28% {
+    transform: translate3d(-6px, 1px, 0) rotate(-0.6deg);
+  }
+  34% {
+    transform: translate3d(5px, -1px, 0) rotate(0.5deg);
+  }
+}
+
+@keyframes screenShakeRhythm {
+  0%, 42%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  6% {
+    transform: translate3d(-8px, 2px, 0);
+  }
+  12% {
+    transform: translate3d(8px, -2px, 0);
+  }
+  18% {
+    transform: translate3d(-6px, -2px, 0);
+  }
+  24% {
+    transform: translate3d(6px, 2px, 0);
+  }
+  32% {
+    transform: translate3d(-3px, 0, 0);
+  }
 }
 
 @keyframes alarmPulse {
   0%, 100% {
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.76), 0 0 0 0 rgba(158, 14, 50, 0.48);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78), 0 0 0 0 rgba(230, 34, 83, 0.72);
+    border-color: rgba(196, 30, 74, 0.75);
   }
-  50% {
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.76), 0 0 0 14px rgba(158, 14, 50, 0);
+  20%, 50% {
+    box-shadow: 0 24px 72px rgba(128, 0, 32, 0.72), 0 0 0 18px rgba(255, 62, 110, 0);
+    border-color: #FF4D79;
+  }
+}
+
+@keyframes confirmBtnBeacon {
+  0%, 100% {
+    box-shadow: var(--shadow-btn);
+  }
+  22%, 52% {
+    box-shadow: 0 0 0 4px rgba(255, 92, 132, 0.55), 0 12px 34px rgba(217, 24, 72, 0.78);
   }
 }
 
@@ -804,27 +933,78 @@ body[data-phase="STRETCH_WATER"] .posture-icon-wrap {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
+  padding: 11px 14px;
   border-radius: var(--radius-sm);
-  background: var(--burgundy-tint-strong);
-  border: 1px solid var(--border-burgundy);
-  color: #FFE4EC;
-  font-size: 0.84rem;
-  font-weight: 600;
+  background: rgba(158, 14, 50, 0.42);
+  border: 1px solid rgba(255, 77, 121, 0.68);
+  color: #FFF0F4;
+  font-size: 0.86rem;
+  font-weight: 700;
 }
 
-.alarm-wave {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #FF4D79;
+body[data-status="AWAITING_CONFIRMATION"][data-visual-alert="on"] .alarm-indicator {
+  animation: indicatorBlink 0.68s ease-in-out infinite;
+}
+
+@keyframes indicatorBlink {
+  0%, 100% {
+    background: rgba(158, 14, 50, 0.36);
+    border-color: rgba(255, 77, 121, 0.55);
+  }
+  50% {
+    background: rgba(212, 24, 72, 0.85);
+    border-color: #FFFFFF;
+  }
+}
+
+.alarm-bell-icon {
+  width: 20px;
+  height: 20px;
+  color: #FFFFFF;
   flex-shrink: 0;
-  animation: waveBlink 0.9s ease-in-out infinite;
+  transform-origin: top center;
+  animation: alarmBellRing 0.68s ease-in-out infinite;
 }
 
-@keyframes waveBlink {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.35; transform: scale(0.75); }
+@keyframes alarmBellRing {
+  0%, 100% { transform: rotate(0deg); }
+  15% { transform: rotate(22deg); }
+  30% { transform: rotate(-20deg); }
+  45% { transform: rotate(16deg); }
+  60% { transform: rotate(-14deg); }
+  75% { transform: rotate(8deg); }
+}
+
+/* Visual Preview Flash when pressing "Testar" */
+.test-visual-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  pointer-events: none;
+  animation: testPreviewFlash 0.95s ease-out forwards;
+}
+
+body.is-testing-alert .app-shell {
+  animation: screenShakeRhythm 0.95s cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
+}
+
+@keyframes testPreviewFlash {
+  0% {
+    background-color: rgba(164, 12, 50, 0.48);
+    box-shadow: inset 0 0 0 12px rgba(255, 62, 110, 0.95), inset 0 0 90px rgba(217, 24, 72, 0.85);
+  }
+  38% {
+    background-color: rgba(128, 0, 32, 0.16);
+    box-shadow: inset 0 0 0 5px rgba(255, 62, 110, 0.45), inset 0 0 36px rgba(128, 0, 32, 0.35);
+  }
+  62% {
+    background-color: rgba(164, 12, 50, 0.42);
+    box-shadow: inset 0 0 0 12px rgba(255, 62, 110, 0.90), inset 0 0 84px rgba(217, 24, 72, 0.78);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 0 transparent;
+  }
 }
 
 .modal-header {

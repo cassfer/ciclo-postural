@@ -109,6 +109,7 @@
       this.isAlarming = false;
       this.muted = false;
       this.volume = 0.8;
+      this.vibrateEnabled = true;
     }
 
     ensureContext() {
@@ -145,11 +146,33 @@
       }
     }
 
-    setPreferences({ muted, volume }) {
-      this.muted = Boolean(muted);
-      this.volume = Math.min(1, Math.max(0, Number(volume) || 0));
+    setPreferences({ muted, volume, vibrateEnabled }) {
+      if (typeof muted === 'boolean') this.muted = muted;
+      if (typeof volume === 'number') this.volume = Math.min(1, Math.max(0, volume));
+      if (typeof vibrateEnabled === 'boolean') this.vibrateEnabled = vibrateEnabled;
       if (this.muted || this.volume === 0) {
         this.silenceActiveNodes();
+      }
+    }
+
+    triggerVibration() {
+      if (!this.vibrateEnabled) return;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate([220, 100, 220, 100, 300]);
+        } catch (_e) {
+          // Ignore vibration errors on unsupported devices
+        }
+      }
+    }
+
+    stopVibration() {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(0);
+        } catch (_e) {
+          // Ignore
+        }
       }
     }
 
@@ -158,11 +181,13 @@
       if (this.muted || this.volume <= 0) return;
 
       const now = this.ctx.currentTime + startOffset;
-      const peak = 0.36 * this.volume;
+      const peak = 0.55 * this.volume;
+      const sustainEnd = now + Math.max(0.03, duration * 0.65);
 
       const masterGain = this.ctx.createGain();
       masterGain.gain.setValueAtTime(0.0001, now);
-      masterGain.gain.linearRampToValueAtTime(peak, now + 0.018);
+      masterGain.gain.linearRampToValueAtTime(peak, now + 0.015);
+      masterGain.gain.setValueAtTime(peak * 0.9, sustainEnd);
       masterGain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
       masterGain.connect(this.ctx.destination);
 
@@ -175,7 +200,7 @@
       osc2.frequency.setValueAtTime(freqHarmonic, now);
 
       const harmGain = this.ctx.createGain();
-      harmGain.gain.setValueAtTime(0.35, now);
+      harmGain.gain.setValueAtTime(0.4, now);
 
       osc1.connect(masterGain);
       osc2.connect(harmGain);
@@ -208,23 +233,31 @@
       // Insistent, crisp 3-tone ergonomic chime pattern
       this.playPulse(0.00, 784, 1568, 0.17); // G5 + G6
       this.playPulse(0.20, 988, 1976, 0.17); // B5 + B6
-      this.playPulse(0.42, 784, 1568, 0.28); // G5 + G6 sustained
+      this.playPulse(0.42, 784, 1568, 0.30); // G5 + G6 sustained
+    }
+
+    fireBeat() {
+      if (!this.isAlarming) return;
+      this.triggerVibration();
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      if (ctx.state === 'running') {
+        this.playMotif();
+      } else {
+        ctx.resume().then(() => {
+          if (this.isAlarming && ctx.state === 'running') {
+            this.playMotif();
+          }
+        }).catch(() => {});
+      }
     }
 
     startLoop() {
       this.stop();
       this.isAlarming = true;
-      this.ensureContext();
-      if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
-      }
-      this.playMotif();
+      this.fireBeat();
       this.loopInterval = window.setInterval(() => {
-        if (!this.isAlarming) return;
-        if (this.ctx && this.ctx.state === 'suspended') {
-          this.ctx.resume().catch(() => {});
-        }
-        this.playMotif();
+        this.fireBeat();
       }, 1350);
     }
 
@@ -251,6 +284,7 @@
         this.loopInterval = null;
       }
       this.silenceActiveNodes();
+      this.stopVibration();
     }
 
     async playTest() {
@@ -260,6 +294,7 @@
       }
       this.silenceActiveNodes();
       this.playMotif();
+      this.triggerVibration();
       return true;
     }
   }
@@ -281,6 +316,7 @@
       muted: false,
       volume: 0.8,
       wakeLockEnabled: false,
+      visualAlertEnabled: true,
       notificationsEnabled: false
     };
   }
@@ -326,6 +362,7 @@
           ? Math.min(1, Math.max(0, parsed.volume))
           : 0.8,
         wakeLockEnabled: Boolean(parsed.wakeLockEnabled),
+        visualAlertEnabled: parsed.visualAlertEnabled !== undefined ? Boolean(parsed.visualAlertEnabled) : true,
         notificationsEnabled: Boolean(parsed.notificationsEnabled)
       };
     } catch (_err) {
@@ -335,10 +372,15 @@
 
   const state = loadState();
   const alarm = new AlarmEngine();
-  alarm.setPreferences({ muted: state.muted, volume: state.volume });
+  alarm.setPreferences({
+    muted: state.muted,
+    volume: state.volume,
+    vibrateEnabled: state.visualAlertEnabled
+  });
 
   let wakeLockSentinel = null;
   let toastTimeout = null;
+  let visualTestTimeout = null;
   let titleFlashInterval = null;
   let titleFlashToggle = false;
   let tickInterval = null;
@@ -465,11 +507,13 @@
     volumeValue: document.getElementById('volume-value'),
     btnSettingsTestSound: document.getElementById('btn-settings-test-sound'),
     toggleSettingsMute: document.getElementById('toggle-settings-mute'),
+    toggleVisualAlert: document.getElementById('toggle-visual-alert'),
     toggleNotifications: document.getElementById('toggle-notifications'),
     notificationsStatus: document.getElementById('notifications-status'),
     settingsCyclesCount: document.getElementById('settings-cycles-count'),
     btnResetCycles: document.getElementById('btn-reset-cycles'),
 
+    testVisualFlash: document.getElementById('test-visual-flash'),
     toast: document.getElementById('toast')
   };
 
@@ -503,7 +547,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Toast Helper
+  // Toast & Visual Test Preview Helpers
   // ---------------------------------------------------------------------------
   function showToast(message) {
     dom.toast.textContent = message;
@@ -512,6 +556,26 @@
     toastTimeout = window.setTimeout(() => {
       dom.toast.hidden = true;
     }, 2800);
+  }
+
+  function triggerVisualTestPreview() {
+    if (!state.visualAlertEnabled) return;
+    if (visualTestTimeout) {
+      window.clearTimeout(visualTestTimeout);
+      visualTestTimeout = null;
+    }
+    // Restart CSS animations cleanly
+    dom.body.classList.remove('is-testing-alert');
+    dom.testVisualFlash.hidden = true;
+    void dom.testVisualFlash.offsetWidth;
+    dom.body.classList.add('is-testing-alert');
+    dom.testVisualFlash.hidden = false;
+
+    visualTestTimeout = window.setTimeout(() => {
+      dom.body.classList.remove('is-testing-alert');
+      dom.testVisualFlash.hidden = true;
+      visualTestTimeout = null;
+    }, 980);
   }
 
   // ---------------------------------------------------------------------------
@@ -765,6 +829,7 @@
     const info = PHASES[state.phase];
     dom.body.dataset.phase = state.phase;
     dom.body.dataset.status = state.status;
+    dom.body.dataset.visualAlert = state.visualAlertEnabled ? 'on' : 'off';
     dom.debugBanner.hidden = !state.debugMode;
 
     if (state.status === 'DAY_ENDED') {
@@ -852,6 +917,7 @@
     dom.inputDurStanding.disabled = disableCustomInputs;
 
     renderSoundControls();
+    dom.toggleVisualAlert.checked = state.visualAlertEnabled;
     updateNotificationsUI();
     renderCycles();
   }
@@ -992,11 +1058,11 @@
     showToast(`Avançado para ${PHASES[nextId].title}`);
   }
 
-  async function handleModalPrimaryConfirm() {
-    // Immediately stop alarm sound on click
+  function handleModalPrimaryConfirm() {
+    // Immediately stop alarm sound, vibration, and visual flash/shake on click
     alarm.stop();
     stopTitleFlash();
-    await alarm.unlock();
+    alarm.unlock().catch(() => {});
 
     const nextId = getNextPhase(state.phase);
     startPhase(nextId);
@@ -1042,14 +1108,15 @@
   }
 
   async function handleTestSound() {
+    triggerVisualTestPreview();
     if (state.muted || state.volume === 0) {
-      showToast('Som está no mudo. Desative o mute para ouvir o teste.');
+      showToast('Alerta visual testado (som no mudo — desative o mute para ouvir)');
       return;
     }
     const played = await alarm.playTest();
     updateAudioUnlockBanner();
     if (played) {
-      showToast('Reproduzindo teste de alarme');
+      showToast('Testando alarme sonoro e visual');
     }
   }
 
@@ -1188,6 +1255,19 @@
     });
 
     dom.btnSettingsTestSound.addEventListener('click', handleTestSound);
+
+    // Intense visual alert toggle (screen flash, shake & vibration)
+    dom.toggleVisualAlert.addEventListener('change', () => {
+      state.visualAlertEnabled = dom.toggleVisualAlert.checked;
+      alarm.setPreferences({ vibrateEnabled: state.visualAlertEnabled });
+      saveState();
+      renderPhaseDetails();
+      showToast(
+        state.visualAlertEnabled
+          ? 'Alerta visual intenso ativado (piscar e tremer)'
+          : 'Alerta visual intenso desativado'
+      );
+    });
 
     // Notifications toggle
     dom.toggleNotifications.addEventListener('change', async () => {
