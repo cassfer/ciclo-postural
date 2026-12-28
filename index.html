@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#800020" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="description" content="Webapp PWA de Ciclo Postural estilo Pomodoro para alternância de postura no home office (40m sentado, 5m alongamento e água, 15m em pé)." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Ciclo Postural" />
+
+  <title>Ciclo Postural — 40 · 5 · 15</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body data-phase="SITTING" data-status="IDLE">
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <div class="brand">
+        <img src="./icon.svg" alt="" class="brand-icon" width="32" height="32" aria-hidden="true" />
+        <div class="brand-text">
+          <h1>Ciclo Postural</h1>
+          <span class="workday-meta" id="workday-clock">Expediente 08:00–17:00</span>
+        </div>
+        <span class="debug-tag" id="debug-banner" hidden title="Preset de debug ativo (0:06 por fase)">
+          DEBUG 0:06
+        </span>
+      </div>
+
+      <div class="top-stats-actions">
+        <div class="cycle-counter" aria-live="polite" title="Ciclos completos hoje (reinicia automaticamente à meia-noite)">
+          <span class="cycle-counter-label">Ciclos hoje</span>
+          <strong class="cycle-counter-value" id="cycles-today">0</strong>
+        </div>
+
+        <button type="button" class="icon-btn" id="btn-mute" aria-pressed="false" aria-label="Silenciar alarme" title="Alternar som (Mute)">
+          <svg class="icon-svg icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg class="icon-svg icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+          <span class="icon-btn-label" id="mute-label">Som</span>
+        </button>
+
+        <button type="button" class="icon-btn" id="btn-test-sound" aria-label="Testar som do alarme" title="Testar som do alarme">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+          <span class="icon-btn-label">Testar</span>
+        </button>
+
+        <button type="button" class="icon-btn" id="btn-settings" aria-label="Abrir configurações" title="Configurações e modo Debug">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span class="icon-btn-label">Configurar</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Audio unlock notice after page reload while running -->
+    <div class="audio-unlock-banner" id="audio-unlock-banner" hidden>
+      <span>Áudio aguardando interação após recarregar a página.</span>
+      <button type="button" class="btn-inline-unlock" id="btn-reunlock-audio">Reativar áudio agora</button>
+    </div>
+
+    <!-- Main Pomodoro Stage -->
+    <main class="main-stage">
+      <!-- Left / Top: Circular Timer Instrument -->
+      <section class="dial-panel" aria-label="Temporizador da fase atual">
+        <div class="dial-wrapper">
+          <svg class="dial-svg" viewBox="0 0 360 360" aria-hidden="true">
+            <defs>
+              <linearGradient id="ring-gradient-sitting" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#C41E4A" />
+                <stop offset="100%" stop-color="#800020" />
+              </linearGradient>
+              <linearGradient id="ring-gradient-stretch" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#F2EFF4" />
+                <stop offset="100%" stop-color="#A8A1AF" />
+              </linearGradient>
+              <linearGradient id="ring-gradient-standing" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#D92654" />
+                <stop offset="100%" stop-color="#8A0526" />
+              </linearGradient>
+            </defs>
+
+            <!-- Subtle precision tick marks generated by JS -->
+            <g id="dial-ticks" class="dial-ticks"></g>
+
+            <!-- Background Track -->
+            <circle class="dial-track" cx="180" cy="180" r="148" />
+
+            <!-- Animated Progress Arc -->
+            <circle class="dial-progress" id="dial-progress" cx="180" cy="180" r="148" />
+          </svg>
+
+          <div class="dial-center">
+            <span class="phase-badge" id="phase-badge">SENTADO</span>
+            <time class="timer-display" id="timer-display" aria-live="off">40:00</time>
+            <div class="timer-substatus" id="timer-substatus">Pronto para iniciar</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right / Bottom: Posture Console & Controls -->
+      <section class="console-panel" aria-label="Controles e orientação postural">
+        <!-- 3-Phase Cycle Stepper -->
+        <ol class="phase-stepper" aria-label="Sequência do ciclo postural">
+          <li class="step-item" data-step="SITTING" id="step-SITTING">
+            <span class="step-index">01</span>
+            <span class="step-name">Sentado</span>
+            <span class="step-duration" id="step-dur-SITTING">40m</span>
+          </li>
+          <li class="step-item" data-step="STRETCH_WATER" id="step-STRETCH_WATER">
+            <span class="step-index">02</span>
+            <span class="step-name">Alongar</span>
+            <span class="step-duration" id="step-dur-STRETCH_WATER">5m</span>
+          </li>
+          <li class="step-item" data-step="STANDING" id="step-STANDING">
+            <span class="step-index">03</span>
+            <span class="step-name">Em pé</span>
+            <span class="step-duration" id="step-dur-STANDING">15m</span>
+          </li>
+        </ol>
+
+        <!-- Active Posture Instruction Card -->
+        <article class="posture-card" id="posture-card">
+          <div class="posture-icon-wrap" id="posture-icon" aria-hidden="true"></div>
+          <div class="posture-copy">
+            <h2 class="posture-title" id="posture-title">Sentado</h2>
+            <p class="posture-instruction" id="posture-instruction">
+              Cabeça alinhada, pés apoiados, mouse próximo.
+            </p>
+          </div>
+        </article>
+
+        <!-- Primary & Secondary Controls -->
+        <div class="controls-area">
+          <!-- First-click / Idle / Day-ended primary CTA -->
+          <button type="button" class="btn-primary btn-start" id="btn-start-audio">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <span id="btn-start-label">Ativar áudio e iniciar</span>
+          </button>
+
+          <!-- Active Session Controls (Running / Paused) -->
+          <div class="active-controls" id="active-controls" hidden>
+            <button type="button" class="btn-primary" id="btn-pause-resume">
+              <span id="btn-pause-resume-label">Pausar</span>
+            </button>
+            <div class="secondary-controls">
+              <button type="button" class="btn-secondary" id="btn-reset-phase">
+                Resetar fase
+              </button>
+              <button type="button" class="btn-secondary" id="btn-skip-phase">
+                Pular fase
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Desk Utility Bar (Wake Lock + Transparency Note) -->
+        <div class="utility-card">
+          <label class="toggle-row" for="toggle-wakelock">
+            <div class="toggle-text">
+              <span class="toggle-title">Manter tela acesa na mesa</span>
+              <span class="toggle-sub" id="wakelock-status">Desativado</span>
+            </div>
+            <span class="switch">
+              <input type="checkbox" id="toggle-wakelock" />
+              <span class="switch-track"></span>
+            </span>
+          </label>
+          <p class="tab-notice">
+            Notificações são apoio visual; o bloqueio e alarme contínuo dependem desta aba aberta e em foco.
+          </p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Blocking Phase-End Confirmation Modal -->
+  <div class="modal-overlay modal-blocking" id="phase-modal" role="dialog" aria-modal="true" aria-labelledby="phase-modal-title" hidden>
+    <div class="modal-card modal-alarm-card">
+      <div class="alarm-indicator" id="alarm-indicator">
+        <span class="alarm-wave" aria-hidden="true"></span>
+        <span id="alarm-indicator-text">Alarme ativo em loop — confirme para silenciar</span>
+      </div>
+
+      <h2 class="modal-title" id="phase-modal-title">Bloco concluído</h2>
+      <p class="modal-subtitle" id="phase-modal-subtitle">Hora de mudar de postura.</p>
+
+      <div class="modal-next-cue" id="phase-modal-next-cue">
+        <span class="modal-next-label" id="phase-modal-next-label">Próxima postura</span>
+        <p class="modal-next-text" id="phase-modal-next-text"></p>
+      </div>
+
+      <div class="modal-actions" id="phase-modal-actions">
+        <button type="button" class="btn-primary btn-modal-confirm" id="btn-modal-primary">
+          OK — Iniciar alongamento (5m)
+        </button>
+        <button type="button" class="btn-secondary btn-modal-secondary" id="btn-modal-secondary" hidden>
+          Finalizar expediente
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Skip Phase Confirmation Modal -->
+  <div class="modal-overlay" id="skip-modal" role="dialog" aria-modal="true" aria-labelledby="skip-modal-title" hidden>
+    <div class="modal-card modal-compact">
+      <h2 class="modal-title" id="skip-modal-title">Pular fase atual?</h2>
+      <p class="modal-subtitle" id="skip-modal-desc">
+        O temporizador avançará diretamente para a próxima fase do ciclo.
+      </p>
+      <div class="modal-actions modal-actions-row">
+        <button type="button" class="btn-secondary" id="btn-skip-cancel">Cancelar</button>
+        <button type="button" class="btn-primary" id="btn-skip-confirm">Confirmar pulo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-overlay" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" hidden>
+    <div class="modal-card modal-settings">
+      <div class="modal-header">
+        <h2 class="modal-title" id="settings-modal-title">Configurações</h2>
+        <button type="button" class="btn-close-modal" id="btn-close-settings" aria-label="Fechar configurações">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="settings-body">
+        <!-- Debug Preset Section -->
+        <section class="settings-group settings-group-highlight">
+          <label class="toggle-row" for="toggle-debug">
+            <div class="toggle-text">
+              <span class="toggle-title">Preset de Debug (0:06 por fase)</span>
+              <span class="toggle-sub">Testa alertas, modais e ciclos sem alterar o padrão 40m / 5m / 15m.</span>
+            </div>
+            <span class="switch">
+              <input type="checkbox" id="toggle-debug" />
+              <span class="switch-track"></span>
+            </span>
+          </label>
+        </section>
+
+        <!-- Custom Durations Section -->
+        <section class="settings-group" id="durations-group">
+          <div class="settings-group-head">
+            <h3>Durações do ciclo (minutos)</h3>
+            <button type="button" class="btn-link" id="btn-restore-defaults">Restaurar padrão (40 / 5 / 15)</button>
+          </div>
+          <div class="durations-grid">
+            <label class="input-field" for="input-dur-sitting">
+              <span>Sentado</span>
+              <input type="number" id="input-dur-sitting" min="1" max="180" step="1" value="40" />
+            </label>
+            <label class="input-field" for="input-dur-stretch">
+              <span>Alongamento</span>
+              <input type="number" id="input-dur-stretch" min="1" max="60" step="1" value="5" />
+            </label>
+            <label class="input-field" for="input-dur-standing">
+              <span>Em pé</span>
+              <input type="number" id="input-dur-standing" min="1" max="120" step="1" value="15" />
+            </label>
+          </div>
+          <p class="settings-hint" id="durations-hint">
+            Padrão ergonômico: 40 min sentado · 5 min alongamento/água · 15 min em pé.
+          </p>
+        </section>
+
+        <!-- Sound & Volume Section -->
+        <section class="settings-group">
+          <h3>Áudio do alarme</h3>
+          <div class="volume-row">
+            <label for="input-volume" class="volume-label">Volume</label>
+            <input type="range" id="input-volume" min="0" max="100" step="5" value="80" />
+            <span class="volume-value" id="volume-value">80%</span>
+          </div>
+          <div class="settings-sound-actions">
+            <button type="button" class="btn-secondary btn-sm" id="btn-settings-test-sound">Testar alarme</button>
+            <label class="checkbox-inline" for="toggle-settings-mute">
+              <input type="checkbox" id="toggle-settings-mute" />
+              <span>Silenciar alarme (mute)</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- Notifications Section -->
+        <section class="settings-group">
+          <label class="toggle-row" for="toggle-notifications">
+            <div class="toggle-text">
+              <span class="toggle-title">Notificações do navegador</span>
+              <span class="toggle-sub" id="notifications-status">Apoio visual opcional ao fim de cada bloco.</span>
+            </div>
+            <span class="switch">
+              <input type="checkbox" id="toggle-notifications" />
+              <span class="switch-track"></span>
+            </span>
+          </label>
+          <p class="settings-hint">
+            Importante: notificações servem apenas como lembrete visual. O bloqueio real e o som em loop dependem desta aba aberta e em foco.
+          </p>
+        </section>
+
+        <!-- Daily Data Reset -->
+        <section class="settings-group settings-footer-row">
+          <span class="settings-hint">Ciclos concluídos hoje: <strong id="settings-cycles-count">0</strong></span>
+          <button type="button" class="btn-link btn-danger-link" id="btn-reset-cycles">Zerar contador de hoje</button>
+        </section>
+      </div>
+
+      <div class="modal-actions modal-actions-row">
+        <button type="button" class="btn-primary" id="btn-save-settings">Concluir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast feedback -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

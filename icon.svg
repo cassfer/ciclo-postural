@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Ciclo Postural">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="70%">
+      <stop offset="0%" stop-color="#1d1419" />
+      <stop offset="100%" stop-color="#0b090c" />
+    </radialGradient>
+    <linearGradient id="burgundy" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#b81d46" />
+      <stop offset="100%" stop-color="#800020" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <circle cx="256" cy="256" r="168" fill="none" stroke="#241c21" stroke-width="26" />
+  <!-- 40m (240 deg) Sitting arc -->
+  <path d="M 256 88 A 168 168 0 1 1 110.5 340" fill="none" stroke="url(#burgundy)" stroke-width="26" stroke-linecap="round" />
+  <!-- 5m (30 deg) Stretch arc -->
+  <path d="M 94 301 A 168 168 0 0 1 88 256" fill="none" stroke="#d5d0d4" stroke-width="26" stroke-linecap="round" />
+  <!-- 15m (90 deg) Standing arc -->
+  <path d="M 96 206 A 168 168 0 0 1 218 92" fill="none" stroke="#9e2042" stroke-width="20" stroke-linecap="round" stroke-dasharray="1 0" opacity="0.72" />
+  <!-- Center aligned posture axis -->
+  <circle cx="256" cy="186" r="24" fill="#f3eff1" />
+  <path d="M 256 226 L 256 328" stroke="#f3eff1" stroke-width="22" stroke-linecap="round" />
+  <path d="M 218 260 Q 256 244 294 260" fill="none" stroke="#c72850" stroke-width="18" stroke-linecap="round" />
+</svg>
