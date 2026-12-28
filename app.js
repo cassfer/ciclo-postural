@@ -317,7 +317,10 @@
       volume: 0.8,
       wakeLockEnabled: false,
       visualAlertEnabled: true,
-      notificationsEnabled: false
+      notificationsEnabled: false,
+      ntfyEnabled: false,
+      ntfyTopic: '',
+      ntfyIntervalSec: 20
     };
   }
 
@@ -363,7 +366,10 @@
           : 0.8,
         wakeLockEnabled: Boolean(parsed.wakeLockEnabled),
         visualAlertEnabled: parsed.visualAlertEnabled !== undefined ? Boolean(parsed.visualAlertEnabled) : true,
-        notificationsEnabled: Boolean(parsed.notificationsEnabled)
+        notificationsEnabled: Boolean(parsed.notificationsEnabled),
+        ntfyEnabled: Boolean(parsed.ntfyEnabled),
+        ntfyTopic: typeof parsed.ntfyTopic === 'string' ? parsed.ntfyTopic.trim() : '',
+        ntfyIntervalSec: clampInt(parsed.ntfyIntervalSec, 15, 60, 20)
       };
     } catch (_err) {
       return fallback;
@@ -383,6 +389,9 @@
   let visualTestTimeout = null;
   let titleFlashInterval = null;
   let titleFlashToggle = false;
+  let alertNotifInterval = null;
+  let alertNotifCount = 0;
+  let lastNtfyError = false;
   let tickInterval = null;
 
   function saveState() {
@@ -484,6 +493,7 @@
     phaseModalSubtitle: document.getElementById('phase-modal-subtitle'),
     phaseModalNextLabel: document.getElementById('phase-modal-next-label'),
     phaseModalNextText: document.getElementById('phase-modal-next-text'),
+    modalPushStatus: document.getElementById('modal-push-status'),
     btnModalPrimary: document.getElementById('btn-modal-primary'),
     btnModalSecondary: document.getElementById('btn-modal-secondary'),
 
@@ -510,6 +520,12 @@
     toggleVisualAlert: document.getElementById('toggle-visual-alert'),
     toggleNotifications: document.getElementById('toggle-notifications'),
     notificationsStatus: document.getElementById('notifications-status'),
+    toggleNtfy: document.getElementById('toggle-ntfy'),
+    ntfyConfigFields: document.getElementById('ntfy-config-fields'),
+    inputNtfyTopic: document.getElementById('input-ntfy-topic'),
+    btnGenerateNtfy: document.getElementById('btn-generate-ntfy'),
+    selectNtfyInterval: document.getElementById('select-ntfy-interval'),
+    btnTestNtfy: document.getElementById('btn-test-ntfy'),
     settingsCyclesCount: document.getElementById('settings-cycles-count'),
     btnResetCycles: document.getElementById('btn-reset-cycles'),
 
@@ -670,22 +686,22 @@
     }
   }
 
-  function sendPhaseNotification(phaseId) {
+  function sendPhaseNotification(phaseId, attemptNum = 1) {
     if (!state.notificationsEnabled || !isNotificationSupported()) return;
     if (Notification.permission !== 'granted') return;
 
     const info = PHASES[phaseId];
     const next = PHASES[getNextPhase(phaseId)];
     const body = phaseId === 'STANDING'
-      ? `Ciclo concluído (${state.cyclesToday} hoje). Volte à aba para reiniciar ou finalizar o expediente.`
-      : `Próxima fase: ${next.title} — ${next.instruction}`;
+      ? `Ciclo concluído (${state.cyclesToday} hoje). Confirme na aba para silenciar e reiniciar ou finalizar.`
+      : `Próxima fase: ${next.title} — ${next.instruction} (confirme na aba para parar o alerta).`;
 
     try {
-      const notif = new Notification(`Ciclo Postural: ${info.completedTitle}`, {
+      const notif = new Notification(`Ciclo Postural: ${info.completedTitle} (#${attemptNum})`, {
         body,
         icon: './icon-192.png',
         badge: './icon-192.png',
-        tag: 'ciclo-postural-phase-end',
+        tag: `ciclo-postural-phase-end-${attemptNum}`,
         renotify: true
       });
       notif.onclick = () => {
@@ -695,6 +711,139 @@
     } catch (_err) {
       // Ignore notification errors in restricted contexts
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Apple Watch / Mobile Continuous Push via ntfy (Zero-Backend)
+  // ---------------------------------------------------------------------------
+  function buildNtfyEndpoint(topicInput, { title, priority = 'urgent', tags = 'rotating_light,alarm_clock' }) {
+    const raw = String(topicInput || '').trim();
+    if (!raw) return null;
+
+    let baseUrl;
+    if (/^https?:\/\//i.test(raw)) {
+      baseUrl = raw.replace(/\/+$/, '');
+    } else {
+      const cleanTopic = raw.replace(/^\/+/, '').replace(/\s+/g, '-');
+      if (!cleanTopic) return null;
+      baseUrl = `https://ntfy.sh/${encodeURIComponent(cleanTopic)}`;
+    }
+
+    const params = new URLSearchParams();
+    if (title) params.set('title', title);
+    if (priority) params.set('priority', priority);
+    if (tags) params.set('tags', tags);
+    return `${baseUrl}?${params.toString()}`;
+  }
+
+  function updateModalPushStatus() {
+    if (!dom.modalPushStatus) return;
+    const hasNtfy = state.ntfyEnabled && Boolean(state.ntfyTopic.trim());
+    const hasBrowserNotif = state.notificationsEnabled && isNotificationSupported() && Notification.permission === 'granted';
+
+    if (state.status !== 'AWAITING_CONFIRMATION' || (!hasNtfy && !hasBrowserNotif)) {
+      dom.modalPushStatus.hidden = true;
+      return;
+    }
+
+    const targets = [];
+    if (hasNtfy) targets.push('Apple Watch (ntfy)');
+    if (hasBrowserNotif) targets.push('Navegador');
+
+    const statusSuffix = lastNtfyError && hasNtfy
+      ? ' · erro ao enviar ntfy (verifique rede/tópico)'
+      : ` · repetindo a cada ${state.ntfyIntervalSec}s até confirmar`;
+
+    dom.modalPushStatus.textContent =
+      `${targets.join(' + ')}: alerta #${Math.max(1, alertNotifCount)} enviado${statusSuffix}`;
+    dom.modalPushStatus.hidden = false;
+  }
+
+  async function sendNtfyPush({ title, body, priority = 'urgent', tags = 'rotating_light,alarm_clock' }) {
+    const endpoint = buildNtfyEndpoint(state.ntfyTopic, { title, priority, tags });
+    if (!endpoint) return false;
+
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        body
+      });
+      return response.ok;
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  async function dispatchAlertNudge(phaseId) {
+    if (state.status !== 'AWAITING_CONFIRMATION') return;
+
+    alertNotifCount += 1;
+    const attempt = alertNotifCount;
+    const info = PHASES[phaseId];
+    const next = PHASES[getNextPhase(phaseId)];
+
+    // 1. Browser notification (repeating)
+    sendPhaseNotification(phaseId, attempt);
+
+    // 2. Apple Watch / Mobile urgent push via ntfy (repeating)
+    if (state.ntfyEnabled && state.ntfyTopic.trim()) {
+      const title = attempt === 1
+        ? `Ciclo Postural: ${info.completedTitle}`
+        : `Ciclo Postural (${attempt}º aviso): ${info.completedTitle}`;
+      const body = phaseId === 'STANDING'
+        ? `Ciclo completo (${state.cyclesToday} hoje)! Volte ao tablet/desktop e confirme para parar este alerta.`
+        : `Próxima fase: ${next.title} — ${next.instruction} Confirme no tablet/desktop para parar os avisos.`;
+
+      updateModalPushStatus();
+      const ok = await sendNtfyPush({ title, body });
+      lastNtfyError = !ok;
+    }
+
+    updateModalPushStatus();
+  }
+
+  function startAlertNotificationLoop() {
+    stopAlertNotificationLoop();
+    alertNotifCount = 0;
+    lastNtfyError = false;
+
+    const hasNtfy = state.ntfyEnabled && Boolean(state.ntfyTopic.trim());
+    const hasBrowserNotif = state.notificationsEnabled && isNotificationSupported() && Notification.permission === 'granted';
+    if (!hasNtfy && !hasBrowserNotif) {
+      updateModalPushStatus();
+      return;
+    }
+
+    // Immediate nudge #1
+    dispatchAlertNudge(state.phase);
+
+    // Continuous repeat until user clicks OK / Reiniciar ciclo / Finalizar expediente
+    const intervalMs = Math.max(15, state.ntfyIntervalSec) * 1000;
+    alertNotifInterval = window.setInterval(() => {
+      if (state.status !== 'AWAITING_CONFIRMATION') {
+        stopAlertNotificationLoop();
+        return;
+      }
+      dispatchAlertNudge(state.phase);
+    }, intervalMs);
+  }
+
+  function stopAlertNotificationLoop() {
+    if (alertNotifInterval !== null) {
+      window.clearInterval(alertNotifInterval);
+      alertNotifInterval = null;
+    }
+    alertNotifCount = 0;
+    lastNtfyError = false;
+    if (dom.modalPushStatus) {
+      dom.modalPushStatus.hidden = true;
+    }
+  }
+
+  function generatePrivateNtfyTopic() {
+    const suffix = String(Math.floor(100000 + Math.random() * 900000));
+    return `ciclo-postural-${suffix}`;
   }
 
   // ---------------------------------------------------------------------------
@@ -897,6 +1046,7 @@
     }
 
     renderSoundControls();
+    updateModalPushStatus();
     dom.phaseModal.hidden = false;
 
     // Close auxiliary modals if they were open when timer ended
@@ -918,6 +1068,10 @@
 
     renderSoundControls();
     dom.toggleVisualAlert.checked = state.visualAlertEnabled;
+    dom.toggleNtfy.checked = state.ntfyEnabled;
+    dom.inputNtfyTopic.value = state.ntfyTopic;
+    dom.selectNtfyInterval.value = String(state.ntfyIntervalSec);
+    dom.ntfyConfigFields.classList.toggle('is-disabled', !state.ntfyEnabled);
     updateNotificationsUI();
     renderCycles();
   }
@@ -940,6 +1094,7 @@
   // ---------------------------------------------------------------------------
   function startPhase(phaseId) {
     alarm.stop();
+    stopAlertNotificationLoop();
     stopTitleFlash();
     checkDailyRollover();
 
@@ -970,7 +1125,7 @@
 
     saveState();
     alarm.startLoop();
-    sendPhaseNotification(state.phase);
+    startAlertNotificationLoop();
     renderAll();
   }
 
@@ -987,6 +1142,9 @@
     } else if (state.status === 'AWAITING_CONFIRMATION') {
       if (!alarm.isAlarming) {
         alarm.startLoop();
+      }
+      if (alertNotifInterval === null && alertNotifCount === 0) {
+        startAlertNotificationLoop();
       }
       renderBlockingModal();
       renderTimerAndDial();
@@ -1026,6 +1184,7 @@
 
   function handleResetPhase() {
     alarm.stop();
+    stopAlertNotificationLoop();
     const durationMs = getPhaseDurationMs(state.phase);
     if (state.status === 'RUNNING') {
       state.targetEndTime = Date.now() + durationMs;
@@ -1059,8 +1218,9 @@
   }
 
   function handleModalPrimaryConfirm() {
-    // Immediately stop alarm sound, vibration, and visual flash/shake on click
+    // Immediately stop alarm sound, continuous push notifications, vibration, and visual flash/shake
     alarm.stop();
+    stopAlertNotificationLoop();
     stopTitleFlash();
     alarm.unlock().catch(() => {});
 
@@ -1069,8 +1229,9 @@
   }
 
   function handleModalEndWorkday() {
-    // Immediately stop alarm sound on click
+    // Immediately stop alarm sound and continuous push notifications
     alarm.stop();
+    stopAlertNotificationLoop();
     stopTitleFlash();
 
     state.status = 'DAY_ENDED';
@@ -1142,6 +1303,9 @@
       STRETCH_WATER: newStretch,
       STANDING: newStanding
     };
+
+    state.ntfyTopic = dom.inputNtfyTopic.value.trim();
+    state.ntfyIntervalSec = clampInt(dom.selectNtfyInterval.value, 15, 60, 20);
 
     dom.settingsModal.hidden = true;
 
@@ -1310,6 +1474,70 @@
         state.notificationsEnabled = false;
         updateNotificationsUI();
       }
+    });
+
+    // Apple Watch / Mobile Continuous Push (ntfy) controls
+    dom.toggleNtfy.addEventListener('change', () => {
+      state.ntfyEnabled = dom.toggleNtfy.checked;
+      if (state.ntfyEnabled && !state.ntfyTopic.trim()) {
+        state.ntfyTopic = generatePrivateNtfyTopic();
+        dom.inputNtfyTopic.value = state.ntfyTopic;
+      }
+      dom.ntfyConfigFields.classList.toggle('is-disabled', !state.ntfyEnabled);
+      saveState();
+      showToast(
+        state.ntfyEnabled
+          ? `ntfy ativado (${state.ntfyTopic}) · repete a cada ${state.ntfyIntervalSec}s`
+          : 'Alertas no Apple Watch (ntfy) desativados'
+      );
+    });
+
+    dom.inputNtfyTopic.addEventListener('input', () => {
+      state.ntfyTopic = dom.inputNtfyTopic.value.trim();
+      saveState();
+    });
+
+    dom.btnGenerateNtfy.addEventListener('click', () => {
+      state.ntfyTopic = generatePrivateNtfyTopic();
+      state.ntfyEnabled = true;
+      dom.inputNtfyTopic.value = state.ntfyTopic;
+      dom.toggleNtfy.checked = true;
+      dom.ntfyConfigFields.classList.remove('is-disabled');
+      saveState();
+      showToast(`Tópico gerado: ${state.ntfyTopic}`);
+    });
+
+    dom.selectNtfyInterval.addEventListener('change', () => {
+      state.ntfyIntervalSec = clampInt(dom.selectNtfyInterval.value, 15, 60, 20);
+      saveState();
+      showToast(`Repetição de alertas ajustada para cada ${state.ntfyIntervalSec}s`);
+    });
+
+    dom.btnTestNtfy.addEventListener('click', async () => {
+      const topic = dom.inputNtfyTopic.value.trim();
+      if (!topic) {
+        showToast('Digite ou gere um tópico ntfy primeiro.');
+        return;
+      }
+      state.ntfyTopic = topic;
+      saveState();
+
+      dom.btnTestNtfy.disabled = true;
+      dom.btnTestNtfy.textContent = 'Enviando...';
+      const ok = await sendNtfyPush({
+        title: 'Ciclo Postural — Teste no Apple Watch',
+        body: `Funcionando! Ao fim de cada fase, o alerta vai repetir a cada ${state.ntfyIntervalSec}s até você confirmar no tablet/desktop.`,
+        priority: 'urgent',
+        tags: 'white_check_mark,watch'
+      });
+      dom.btnTestNtfy.disabled = false;
+      dom.btnTestNtfy.textContent = 'Testar no Watch';
+
+      showToast(
+        ok
+          ? 'Teste enviado! Confira o alerta no iPhone / Apple Watch.'
+          : 'Não foi possível enviar para o ntfy. Verifique a internet e o tópico.'
+      );
     });
 
     // Reset daily cycle count

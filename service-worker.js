@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ciclo-postural-v2';
+const CACHE_NAME = 'ciclo-postural-v3';
 const APP_SHELL = [
   './',
   './index.html',

@@ -220,6 +220,8 @@
         <p class="modal-next-text" id="phase-modal-next-text"></p>
       </div>
 
+      <p class="modal-push-status" id="modal-push-status" hidden></p>
+
       <div class="modal-actions" id="phase-modal-actions">
         <button type="button" class="btn-primary btn-modal-confirm" id="btn-modal-primary">
           OK — Iniciar alongamento (5m)
@@ -330,7 +332,7 @@
 
           <label class="toggle-row" for="toggle-notifications">
             <div class="toggle-text">
-              <span class="toggle-title">Notificações do navegador</span>
+              <span class="toggle-title">Notificações do navegador (em loop)</span>
               <span class="toggle-sub" id="notifications-status">Apoio visual opcional ao fim de cada bloco.</span>
             </div>
             <span class="switch">
@@ -339,8 +341,53 @@
             </span>
           </label>
           <p class="settings-hint">
-            Importante: notificações servem apenas como lembrete visual. O bloqueio real e o som em loop dependem desta aba aberta e em foco.
+            Importante: notificações do navegador também repetem até você confirmar. O bloqueio real e o som em loop dependem desta aba aberta e em foco.
           </p>
+        </section>
+
+        <!-- Apple Watch / Mobile Continuous Push (ntfy) -->
+        <section class="settings-group" id="ntfy-group">
+          <label class="toggle-row" for="toggle-ntfy">
+            <div class="toggle-text">
+              <span class="toggle-title">Apple Watch / Celular (ntfy contínuo)</span>
+              <span class="toggle-sub">Envia alertas urgentes repetidos no pulso até você clicar em OK.</span>
+            </div>
+            <span class="switch">
+              <input type="checkbox" id="toggle-ntfy" />
+              <span class="switch-track"></span>
+            </span>
+          </label>
+
+          <div class="ntfy-config-fields" id="ntfy-config-fields">
+            <label class="input-field" for="input-ntfy-topic">
+              <span>Tópico privado no ntfy (ou URL completa)</span>
+              <div class="ntfy-topic-row">
+                <input type="text" id="input-ntfy-topic" placeholder="ex: postura-cassfer-8472" autocomplete="off" spellcheck="false" />
+                <button type="button" class="btn-secondary btn-sm" id="btn-generate-ntfy">Gerar</button>
+              </div>
+            </label>
+
+            <div class="ntfy-controls-row">
+              <label class="input-field ntfy-interval-field" for="select-ntfy-interval">
+                <span>Repetir alerta a cada</span>
+                <select id="select-ntfy-interval">
+                  <option value="15">15 segundos</option>
+                  <option value="20" selected>20 segundos (recomendado)</option>
+                  <option value="30">30 segundos</option>
+                  <option value="45">45 segundos</option>
+                  <option value="60">60 segundos</option>
+                </select>
+              </label>
+
+              <button type="button" class="btn-secondary btn-sm ntfy-test-btn" id="btn-test-ntfy">
+                Testar no Watch
+              </button>
+            </div>
+
+            <p class="settings-hint">
+              Como usar: 1) Instale o app gratuito <strong>ntfy</strong> no iPhone e ative as notificações dele no app <strong>Watch</strong>; 2) Inscreva-se no mesmo tópico acima; 3) O relógio vai vibrar repetidamente ao fim de cada fase até você confirmar aqui.
+            </p>
+          </div>
         </section>
 
         <!-- Daily Data Reset -->
